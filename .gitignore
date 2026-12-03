@@ -1,0 +1,5 @@
+tunnel.env
+data/
+api/src/
+*.part
+__pycache__/

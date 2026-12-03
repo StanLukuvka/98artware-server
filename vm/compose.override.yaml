@@ -1,0 +1,6 @@
+# Server-only override (copied to ~/art98/repo/compose.override.yaml, gitignored there).
+# The VM serves on a Unix socket, so it needs no network at all: no outbound, no ports.
+services:
+  vm:
+    network_mode: none
+    restart: unless-stopped

@@ -1,0 +1,39 @@
+# artware.lukuvka.com: its own Cloudflare tunnel plus the render API.
+# Only cloudflared reaches the internet; the API is on an internal network with no
+# outbound access and no published ports. Cloudflare Access checks the token first.
+#   cd ~/artware && api/build.sh && sudo docker compose up -d
+name: artware
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.7.3
+    command: [tunnel, --no-autoupdate, run]
+    env_file: tunnel.env # TUNNEL_TOKEN=..., mode 600, never in git
+    networks: [egress, internal]
+    read_only: true
+    restart: unless-stopped
+
+  api:
+    image: localhost/artware-api:latest # built by api/build.sh
+    init: true # reaps ffmpeg or scene processes left behind by a stopped render
+    user: "1001:1001" # ubuntu, which owns the VM's socket folder
+    environment:
+      ART98_WORK_PATH: /home/ubuntu/art98/repo/work # names the socket folder (vm-cdf06009)
+      XDG_RUNTIME_DIR: /run/art98host
+    volumes:
+      - /home/ubuntu/art98/run:/run/art98host # serve.sock, and the frames QEMU writes
+      - /home/ubuntu/art98/repo/work/vm.token:/home/ubuntu/art98/repo/work/vm.token:ro
+      - ./data:/data
+    networks: [internal]
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    mem_limit: 4g
+    pids_limit: 256
+    restart: unless-stopped
+
+networks:
+  internal:
+    internal: true # no route to the internet
+  egress: {}

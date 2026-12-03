@@ -1,0 +1,4 @@
+#!/bin/sh
+# art98's ART98_ENGINE names one binary; ubuntu is not in the docker group, so go through sudo.
+# -E keeps ART98_* (work folder, socket folder, host uid) for compose's interpolation.
+exec sudo -E docker "$@"
