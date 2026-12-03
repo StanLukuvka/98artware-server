@@ -1,6 +1,9 @@
 # Server-only override (copied to ~/art98/repo/compose.override.yaml, gitignored there).
-# The VM serves on a Unix socket, so it needs no network at all: no outbound, no ports.
+# VNC on, view only, on the server loopback only: watch with  ssh -L 5900:127.0.0.1:5900 oracle
 services:
   vm:
-    network_mode: none
+    environment:
+      ART98_VNC: "1"
+    ports:
+      - "127.0.0.1:5900:5900"
     restart: unless-stopped

@@ -40,8 +40,10 @@ Clone [98artware](https://github.com/StanLukuvka/98artware) and follow its
 [setup docs](https://github.com/StanLukuvka/98artware/blob/dev/docs/setup/README.md). You need your
 own Windows 98 SE disc and key. Run `art98 up`, then `art98 vm start`.
 
-On arm64 hosts the VM image needs the files in `vm/` (an arm64 Dockerfile and a no-network
-override). `guest/build` is built on an x86 host and copied in. `vm/docker-sudo` and `vm/env.sh`
+On arm64 hosts the VM image needs the arm64 Dockerfile in `vm/`; `guest/build` is built on an x86
+host and copied in. `vm/compose.override.yaml` is the Oracle host's override: it turns on art98's
+view-only VNC on the host's loopback, so the owner can watch with
+`ssh -L 5900:127.0.0.1:5900 <host>` and a VNC viewer at `127.0.0.1:5900`. `vm/docker-sudo` and `vm/env.sh`
 are the Oracle host's helpers (docker through sudo, a persistent runtime folder); treat them as an
 example.
 
