@@ -1,36 +1,31 @@
-# artware.lukuvka.com: a Cloudflare tunnel (cloudflared) in front of the render API (api).
-# The API is on an internal network with no published ports.
-#   cd ~/artware && api/build.sh && sudo docker compose up -d
+# The render API. It talks to an art98 VM that is already running on this host.
+# Copy .env.example to .env first, then: docker compose up -d --build
+# For the Cloudflare tunnel setup, add compose.tunnel.yaml (see the README).
 name: artware
 
 services:
-  cloudflared:
-    image: cloudflare/cloudflared:2026.7.3
-    command: [tunnel, --no-autoupdate, run]
-    env_file: tunnel.env # TUNNEL_TOKEN=..., mode 600, never in git
-    networks: [egress, internal]
-    read_only: true
-    restart: unless-stopped
-
   api:
-    image: localhost/artware-api:latest # built by api/build.sh
+    image: localhost/artware-api:latest
+    # art98 and the helpers come from the checkout (art98 context), the guest programs from the VM
+    # image (vm context). Rebuild after updating the checkout: docker compose up -d --build
+    build:
+      context: ./api
+      additional_contexts:
+        art98: "${ART98_REPO:?set ART98_REPO in .env}"
+        vm: "docker-image://${ART98_IMAGE:-localhost/art98:latest}"
     init: true # reaps ffmpeg or scene processes left behind by a stopped render
-    user: "1001:1001" # ubuntu, which owns the VM's socket folder
+    user: "${ART98_UID:?set ART98_UID in .env}:${ART98_GID:?set ART98_GID in .env}" # owns the VM's socket folder
     environment:
-      ART98_WORK_PATH: /home/ubuntu/art98/repo/work # names the socket folder (vm-cdf06009)
+      ART98_WORK_PATH: "${ART98_WORK:?set ART98_WORK in .env}" # names the socket folder (vm-<hash>)
       XDG_RUNTIME_DIR: /run/art98host
+    ports:
+      - "127.0.0.1:${PORT:-8000}:8000" # loopback only: the server has no authentication
     volumes:
-      - /home/ubuntu/art98/run:/run/art98host # serve.sock, and the frames QEMU writes
-      - /home/ubuntu/art98/repo/work/vm.token:/home/ubuntu/art98/repo/work/vm.token:ro
+      - "${ART98_RUNTIME:?set ART98_RUNTIME in .env}/art98:/run/art98host/art98" # serve.sock, and the frames QEMU writes
+      - "${ART98_WORK}/vm.token:${ART98_WORK}/vm.token:ro"
       - ./data:/data
-    networks: [internal]
     read_only: true
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
     restart: unless-stopped
-
-networks:
-  internal:
-    internal: true # no route to the internet
-  egress: {}

@@ -1,0 +1,22 @@
+# Hosted setup: a Cloudflare tunnel in front of the API, which gets no published port.
+# Cloudflare Access (or anything else in front of the tunnel) must provide the authentication.
+#   docker compose -f compose.yaml -f compose.tunnel.yaml up -d --build
+name: artware
+
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:2026.7.3
+    command: [tunnel, --no-autoupdate, run]
+    env_file: tunnel.env # TUNNEL_TOKEN=..., mode 600, never in git
+    networks: [egress, internal]
+    read_only: true
+    restart: unless-stopped
+
+  api:
+    ports: !reset []
+    networks: [internal]
+
+networks:
+  internal:
+    internal: true # no route to the internet
+  egress: {}

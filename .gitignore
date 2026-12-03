@@ -1,6 +1,6 @@
 tunnel.env
+.env
 data/
-api/src/
 *.part
 __pycache__/
 .lad/
