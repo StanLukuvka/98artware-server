@@ -1,6 +1,5 @@
-# artware.lukuvka.com: its own Cloudflare tunnel plus the render API.
-# Only cloudflared reaches the internet; the API is on an internal network with no
-# outbound access and no published ports. Cloudflare Access checks the token first.
+# artware.lukuvka.com: a Cloudflare tunnel (cloudflared) in front of the render API (api).
+# The API is on an internal network with no published ports.
 #   cd ~/artware && api/build.sh && sudo docker compose up -d
 name: artware
 
@@ -29,8 +28,6 @@ services:
     tmpfs: [/tmp]
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
-    mem_limit: 4g
-    pids_limit: 256
     restart: unless-stopped
 
 networks:
