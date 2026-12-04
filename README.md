@@ -216,8 +216,8 @@ of [98artware](https://github.com/StanLukuvka/98artware).
 - Kiro also built the matching `art98 render --remote` in art98 0.4.0.
 
 Those runs are summarised in
-[How Kiro was used](https://github.com/StanLukuvka/98artware/blob/dev/docs/kiroween.md). This repository has no `.kiro` folder; the Kiro runs were driven from the 98artware
-checkout, where the specs, steering and hooks live.
+[How Kiro was used](https://github.com/StanLukuvka/98artware/blob/dev/docs/kiroween.md). This repository has no `.kiro` folder. Kiro ran here from single prompts, with no spec,
+steering or hooks of its own; those are in the 98artware repository.
 
 ## Development
 
