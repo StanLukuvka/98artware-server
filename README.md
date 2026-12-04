@@ -38,7 +38,8 @@ git clone https://github.com/StanLukuvka/98artware-server && cd 98artware-server
 ```
 
 **3. Tell it where art98 is.** Copy the example file, then open `.env` and fill in the five
-values. Each one is explained in the file.
+required values below. The file explains each one, and has two more with defaults that you can
+leave alone: the VM image's name and the port.
 
 ```bash
 cp .env.example .env
@@ -51,7 +52,8 @@ cp .env.example .env
 | `ART98_RUNTIME` | The output of `echo $XDG_RUNTIME_DIR`, as the user who started the VM |
 | `ART98_UID`, `ART98_GID` | The output of `id -u` and `id -g`, as that same user |
 
-**4. Start the server**, as the user who started the VM.
+**4. Start the server**, as the user who started the VM. First make the `data` folder, where the
+server keeps each job's scene and video; made by you, it belongs to your user and not to root.
 
 ```bash
 mkdir -p data
@@ -78,7 +80,8 @@ echo '{"url": "http://127.0.0.1:8000"}' > local.json
 python3 client/art98_remote.py /path/to/98artware/recipes/scenes/hello.py Hello -o hello.mp4 --remote local.json
 ```
 
-You get `hello.mp4`. If the render fails, the client prints the server's error and exits 1.
+You get `hello.mp4`. If the render fails, the client prints the server's error and exits 1. The
+client waits up to 15 minutes for the video; `--wait SECONDS` changes that.
 
 ## The API
 
@@ -108,9 +111,12 @@ Limits:
 - **One file.** A scene is a single `.py` file. It can import `art98` and art98's
   `recipes/helpers`, and nothing else of yours: no images, no state files, no second module.
 - **MP4 only.** No GIF, and no section renders. Make a GIF from the MP4 with ffmpeg.
-- **One render at a time.** Renders wait their turn for the VM. A render is stopped after 10
-  minutes.
-- **Jobs are lost when the server restarts.** They are kept in memory and in `data/jobs`.
+- **One render at a time.** Renders wait their turn for the VM. A job is stopped 10 minutes after
+  it was sent, and the wait for its turn counts, so a job behind a long queue can fail without
+  having run.
+- **Jobs are lost when the server restarts.** The list of jobs is kept in memory, and the files
+  in `data/jobs` are deleted when the server starts. They are not deleted before that, so a
+  server that runs for a long time fills its disk slowly.
 
 ## Safety
 
@@ -168,7 +174,7 @@ docker compose up -d --build
 | Repository | What it is |
 | --- | --- |
 | [98artware](https://github.com/StanLukuvka/98artware) | art98 itself: the library, the `art98` command, the VM and the scene docs. Start here. |
-| **98artware-server** (this one) | A render server. Send a scene file over HTTP and get an MP4 back, with no VM on your own machine. |
+| **98artware-server** (this one) | A render server. Whoever hosts it runs the VM; everyone else sends a scene file over HTTP and gets an MP4 back, with no VM of their own. |
 | [98artware-kirocrew](https://github.com/StanLukuvka/98artware-kirocrew) | Artware98, a Kiro Crew app. Agents see and drive the desktop, keep scenes in git and render them. It can send its renders to this server. |
 | [98artware-hermes](https://github.com/StanLukuvka/98artware-hermes) | A plugin for the Hermes agent: tools to drive the desktop and render scenes, a dashboard tab with a live view, and a scene-writing skill. |
 | [98artware-claude](https://github.com/StanLukuvka/98artware-claude) | A plugin for Claude Code with the same tools as the Hermes plugin. |
@@ -188,6 +194,11 @@ To write a scene, read art98's
 
 The server is small on purpose: one file for the API, one for the client, and the standard
 library only. It is deployment code, kept out of art98 itself.
+
+- Tried: renders through a hosted copy on an arm64 host, behind a Cloudflare tunnel and
+  Cloudflare Access.
+- Not built: authentication of its own, GIF output, section renders, more than one worker, and
+  cleaning up old jobs while it runs.
 
 A hosted copy runs at `artware.lukuvka.com` for the Kiroween hackathon judges, on an arm64 host
 behind a Cloudflare tunnel and Cloudflare Access. It is not open to the public.
