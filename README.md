@@ -1,109 +1,206 @@
 # 98artware-server
 
-The render server for [98artware](https://github.com/StanLukuvka/98artware): send it a scene
-script, get back an MP4 of Windows 98 playing it. The hosted copy runs at artware.lukuvka.com for
-the Kiroween judges, behind a Cloudflare tunnel and Cloudflare Access. You can run your own on any
-Docker host.
+A render server for [art98](https://github.com/StanLukuvka/98artware). Send it a scene script over
+HTTP and it plays the script on a real Windows 98 desktop and gives you back an MP4 of the screen.
 
-This is deployment code, kept out of art98's core on purpose.
+![Notepad, Calculator, Paint, Minesweeper and an MS-DOS Prompt open one after another on a Windows 98 desktop, and a message box asks "Keep all of this?"](docs/assets/render.gif)
 
-## What runs
+That clip was rendered through this server: one Python file went in, and the video came back.
 
-- **The VM**: art98's own VM container, started with `art98 vm start` from a 98artware checkout. It
-  serves on a Unix socket. `vm/` holds an arm64 variant (see below).
-- **The API** (`api/server.py`): a small standard-library HTTP server. Each render request runs
-  `art98 render` against the VM in its own thread; art98's VM lock makes renders wait their turn.
-  A render is stopped after 10 minutes. Its image is built by `compose.yaml`: art98 and the
-  recipes helpers are copied from the checkout that runs the VM, the guest programs from the VM image.
-- **cloudflared** (`compose.tunnel.yaml`, optional): the tunnel to the API, for hosting.
+## Why it matters
 
-The server has no authentication. It listens on 127.0.0.1 only. For public hosting put something in
-front of it that checks credentials, here Cloudflare Access with a service token.
+art98 makes videos, but underneath it is automation for old desktop software: start an old
+operating system from a clean snapshot, drive a real program inside it, collect what it made, and
+throw the state away. Plenty of work is still stuck behind a program like that. Factories and labs
+run instrument software that only works on an old PC, some file formats can only be converted by
+the program that wrote them, and some office programs have no API, so a person clicks through them
+by hand.
 
-## API
+This server turns that kind of work into a job you send over HTTP. Every job starts from the same
+snapshot and leaves nothing behind, so there is no long-lived machine to drift. You install
+Windows from your own disc, so the licence stays yours.
 
-- `GET /health`: `{"status": "ok"}`
-- `POST /render`: multipart field `scene` (one `.py` file) and optional `name` (the scene class).
-  Replies `202 {"job", "status"}`.
-- `GET /jobs/<id>`: `status` is `running`, `done` or `failed` (with `error`).
-- `GET /jobs/<id>/video`: the MP4 once done, else 409.
+Today it runs Windows 98 SE and returns a video. Other guests, file outputs and several workers
+are ideas for later, not built.
 
-Jobs are kept in memory and in `/data/jobs`, and are lost on restart.
+## Quick start
 
-## Install from zero
+You need a Linux host with Docker, Compose v2 and BuildKit.
 
-You need Docker with Compose v2 and BuildKit (the build uses `additional_contexts`).
+**1. Get art98 running on the same host.** Follow the
+[98artware quick start](https://github.com/StanLukuvka/98artware#try-it) up to and including
+`uv run art98 vm start`. You need your own Windows 98 SE disc and key for that.
 
-### 1. The VM
+**2. Get this repository.**
 
-Clone [98artware](https://github.com/StanLukuvka/98artware) and follow its
-[setup docs](https://github.com/StanLukuvka/98artware/blob/dev/docs/setup/README.md). You need your
-own Windows 98 SE disc and key. Run `art98 up`, then `art98 vm start`.
+```bash
+git clone https://github.com/StanLukuvka/98artware-server && cd 98artware-server
+```
 
-On arm64 hosts the VM image needs the arm64 Dockerfile in `vm/`; `guest/build` is built on an x86
-host and copied in. `vm/compose.override.yaml` is the Oracle host's override: it turns on art98's
-view-only VNC on the host's loopback, so the owner can watch with
-`ssh -L 5900:127.0.0.1:5900 <host>` and a VNC viewer at `127.0.0.1:5900`. `vm/docker-sudo` and `vm/env.sh`
-are the Oracle host's helpers (docker through sudo, a persistent runtime folder); treat them as an
-example.
+**3. Tell it where art98 is.** Copy the example file, then open `.env` and fill in the five
+values. Each one is explained in the file.
 
-### 2. This repo
+```bash
+cp .env.example .env
+```
 
-    cp .env.example .env
-    mkdir -p data
-    docker compose up -d --build
+| Value | What to put |
+| --- | --- |
+| `ART98_REPO` | The absolute path of your 98artware checkout |
+| `ART98_WORK` | Its work folder, usually `$ART98_REPO/work` |
+| `ART98_RUNTIME` | The output of `echo $XDG_RUNTIME_DIR`, as the user who started the VM |
+| `ART98_UID`, `ART98_GID` | The output of `id -u` and `id -g`, as that same user |
 
-Fill in `.env` first. Each value is explained there:
+**4. Start the server**, as the user who started the VM.
 
-- `ART98_REPO`: absolute path of the 98artware checkout from step 1.
-- `ART98_WORK`: its work folder, usually `$ART98_REPO/work`. It holds `vm.token`.
-- `ART98_RUNTIME`: the `XDG_RUNTIME_DIR` the VM was started with (`echo $XDG_RUNTIME_DIR`).
-- `ART98_UID`, `ART98_GID`: `id -u` and `id -g` of the user who started the VM.
-- `ART98_IMAGE`, `PORT`: optional, defaults `localhost/art98:latest` and `8000`.
+```bash
+mkdir -p data
+```
 
-Run `mkdir -p data` as that same user, so the API can write its job folder.
+```bash
+docker compose up -d --build
+```
 
-The API finds the VM through the socket folder `$XDG_RUNTIME_DIR/art98/vm-<hash of the work path>`,
-so it must see the same runtime folder and use the same absolute work path. It runs as the VM
-owner's uid because that folder is mode 700.
+**5. Check it.**
 
-### 3. Check
+```bash
+curl http://127.0.0.1:8000/health
+```
 
-    curl http://127.0.0.1:8000/health
+**6. Render a scene** with the client, a single Python file with no dependencies. Use the path of
+your own 98artware checkout:
 
-    curl -F scene=@scene.py -F name=MyScene http://127.0.0.1:8000/render    # -> {"job": "<id>", ...}
-    curl http://127.0.0.1:8000/jobs/<id>
-    curl -o out.mp4 http://127.0.0.1:8000/jobs/<id>/video
+```bash
+echo '{"url": "http://127.0.0.1:8000"}' > local.json
+```
 
-Or with the client, using a config `local.json` containing `{"url": "http://127.0.0.1:8000"}`
-(`headers` is optional):
+```bash
+python3 client/art98_remote.py /path/to/98artware/recipes/scenes/hello.py Hello -o hello.mp4 --remote local.json
+```
 
-    python3 client/art98_remote.py scene.py MyScene -o out.mp4 --remote local.json [--wait 900]
+You get `hello.mp4`. If the render fails, the client prints the server's error and exits 1.
 
-Without `--remote`, the `ART98_REMOTE` environment variable names the config file. On failure it
-prints the server's error and exits 1.
+## The API
 
-### 4. Hosting it
+| Request | What it does |
+| --- | --- |
+| `GET /health` | Answers `{"status": "ok"}` |
+| `POST /render` | Takes a multipart form: `scene`, one `.py` file, and optionally `name`, the scene class. Answers `202` with `{"job": "<id>", "status": "running"}` |
+| `GET /jobs/<id>` | The job's `status`: `running`, `done` or `failed`. A failed job has an `error` |
+| `GET /jobs/<id>/video` | The MP4 once the job is done; `409` before that |
 
-Put the tunnel token in `tunnel.env` and start both compose files. The API then has no published
-port and is reachable only through the tunnel:
+With curl:
 
-    echo 'TUNNEL_TOKEN=...' > tunnel.env && chmod 600 tunnel.env
-    docker compose -f compose.yaml -f compose.tunnel.yaml up -d --build
+```bash
+curl -F scene=@scene.py -F name=MyScene http://127.0.0.1:8000/render
+```
 
-Put authentication in front of the tunnel. With a Cloudflare Access service token, the client
-config carries the headers; `${VAR}` in a header value is read from the environment:
+```bash
+curl http://127.0.0.1:8000/jobs/<id>
+```
 
-    {"url": "https://artware.lukuvka.com",
-     "headers": {"CF-Access-Client-Id": "${CF_ID}", "CF-Access-Client-Secret": "${CF_SECRET}"}}
+```bash
+curl -o out.mp4 http://127.0.0.1:8000/jobs/<id>/video
+```
 
-## Notes
+Limits:
 
-- art98 and the helpers come from the checkout that runs the VM, the guest programs from the VM
-  image. Rebuild the API (`docker compose up -d --build`) after updating the checkout.
-- Jobs are lost on restart.
-- `compose.tunnel.yaml` uses `!reset`, which needs Compose 2.24 or newer.
+- **One file.** A scene is a single `.py` file. It can import `art98` and art98's
+  `recipes/helpers`, and nothing else of yours: no images, no state files, no second module.
+- **MP4 only.** No GIF, and no section renders. Make a GIF from the MP4 with ffmpeg.
+- **One render at a time.** Renders wait their turn for the VM. A render is stopped after 10
+  minutes.
+- **Jobs are lost when the server restarts.** They are kept in memory and in `data/jobs`.
+
+## Safety
+
+- **The server has no authentication, and a scene is Python.** Anyone who can reach the API can
+  run code in the API container, as the user who owns the VM. That is why it listens on
+  `127.0.0.1` only.
+- The container is read-only, drops every capability and sees only the VM's socket folder, the VM
+  token and its own `data/` folder.
+- To open it to other people, put something in front of it that checks who they are. See below.
+
+## Hosting it
+
+`compose.tunnel.yaml` adds a Cloudflare tunnel. With it, the API has no published port at all and
+can only be reached through the tunnel. It needs Compose 2.24 or newer.
+
+Put the tunnel token in a file named `tunnel.env`, as one line, `TUNNEL_TOKEN=` followed by your
+token. Make the file readable by you alone, and never commit it; it is gitignored.
+
+```bash
+chmod 600 tunnel.env
+```
+
+```bash
+docker compose -f compose.yaml -f compose.tunnel.yaml up -d --build
+```
+
+Then put authentication in front of the tunnel, for example Cloudflare Access with a service
+token. The client sends whatever headers its config file lists. A `${NAME}` in a header value is
+read from the environment, so the file itself holds no secret:
+
+```json
+{"url": "https://your-server.example",
+ "headers": {"CF-Access-Client-Id": "${CF_ID}", "CF-Access-Client-Secret": "${CF_SECRET}"}}
+```
+
+Set `CF_ID` and `CF_SECRET` in your shell, then pass the file with `--remote`, or name it in the
+`ART98_REMOTE` environment variable. The client never follows a redirect, because that would send
+your headers to another host.
+
+## Which art98 it runs
+
+The server has no art98 of its own. When its image is built, it copies the `art98` library and
+`recipes/helpers` from the checkout named in `ART98_REPO`, and the guest programs from the VM
+image. So a server runs exactly the art98 its VM runs. After you update that checkout, build
+again:
+
+```bash
+docker compose up -d --build
+```
+
+## The art98 family
+
+`art98` is the library and the command. `98artware` is the name its repositories share.
+
+| Repository | What it is |
+| --- | --- |
+| [98artware](https://github.com/StanLukuvka/98artware) | art98 itself: the library, the `art98` command, the VM and the scene docs. Start here. |
+| **98artware-server** (this one) | A render server. Send a scene file over HTTP and get an MP4 back, with no VM on your own machine. |
+| [98artware-kirocrew](https://github.com/StanLukuvka/98artware-kirocrew) | Artware98, a Kiro Crew app. Agents see and drive the desktop, keep scenes in git and render them. It can send its renders to this server. |
+| [98artware-hermes](https://github.com/StanLukuvka/98artware-hermes) | A plugin for the Hermes agent: tools to drive the desktop and render scenes, a dashboard tab with a live view, and a scene-writing skill. |
+| [98artware-claude](https://github.com/StanLukuvka/98artware-claude) | A plugin for Claude Code with the same tools as the Hermes plugin. |
+
+To write a scene, read art98's
+[tutorial](https://github.com/StanLukuvka/98artware/blob/dev/docs/scenes/tutorial.md).
+
+## Docs
+
+| You want to | Read |
+| --- | --- |
+| Run the VM on an arm64 host, or watch it over VNC | [An arm64 host](docs/arm64-host.md) |
+| Understand how the API finds the VM | [How the API finds the VM](docs/arm64-host.md#how-the-api-finds-the-vm) |
+| Change the server | [Development](#development) |
+
+## Status
+
+The server is small on purpose: one file for the API, one for the client, and the standard
+library only. It is deployment code, kept out of art98 itself.
+
+A hosted copy runs at `artware.lukuvka.com` for the Kiroween hackathon judges, on an arm64 host
+behind a Cloudflare tunnel and Cloudflare Access. It is not open to the public.
+
+## Development
+
+The tests need no VM and no Docker:
+
+```bash
+uv run --no-project --with pytest python -m pytest -q tests
+```
 
 ## Licence
 
-MIT, as 98artware.
+MIT, as 98artware. See [LICENSE](LICENSE). Windows 98 comes from your own disc and key, and stays
+under Microsoft's licence.
