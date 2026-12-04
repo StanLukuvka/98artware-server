@@ -203,6 +203,22 @@ library only. It is deployment code, kept out of art98 itself.
 A hosted copy runs at `artware.lukuvka.com` for the Kiroween hackathon judges, on an arm64 host
 behind a Cloudflare tunnel and Cloudflare Access. It is not open to the public.
 
+## How it was built
+
+The server was built for the [Kiroween 2026](https://kiroween.devpost.com/) hackathon, as part
+of [98artware](https://github.com/StanLukuvka/98artware).
+
+- Claude Code wrote the first version and deployed it.
+- Kiro (kiro-cli, headless) then rewrote it to the present shape from a four-line spec: accept
+  a scene script, run the renderer, expose the status, and return the video or the error. That
+  run cut the queue, the limits and the authentication, and wrote the one-file client and the
+  tests. Two more Kiro runs made the server installable from zero on any Docker host.
+- Kiro also built the matching `art98 render --remote` in art98 0.4.0.
+
+Those runs are summarised in
+[How Kiro was used](https://github.com/StanLukuvka/98artware/blob/dev/docs/kiroween.md). This repository has no `.kiro` folder; the Kiro runs were driven from the 98artware
+checkout, where the specs, steering and hooks live.
+
 ## Development
 
 The tests need no VM and no Docker:
